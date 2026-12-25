@@ -7,7 +7,7 @@ const $$ = (s) => [...document.querySelectorAll(s)];
 const HIST_KEY = "history";
 const SEL_KEY = "reportSelection";
 const MAX_HIST = 3000;
-const MIN_DELAY = { instagram: 1, tiktok: 2, x: 6 };
+const MIN_DELAY = { instagram: 1, tiktok: 2, x: 6, facebook: 3 };
 const TOOL = `Rastro ID v${chrome.runtime.getManifest().version}`;
 
 function toast(msg, ms = 1600) {
@@ -156,10 +156,10 @@ function setPlatform(p) {
   const idRadio = $('input[name="mode"][value="id"]');
   idRadio.disabled = !idOk;
   $("#idModeLabel").classList.toggle("disabled", !idOk);
-  $("#idModeLabel").title = idOk ? "" : "TikTok no permite ID → username";
+  $("#idModeLabel").title = idOk ? "" : "Esta red no permite ID → username";
   if (!idOk && idRadio.checked) $('input[name="mode"][value="username"]').checked = true;
   updatePlaceholder();
-  $("#hint").textContent = p === "x" ? "X requiere sesión iniciada en x.com" : p === "tiktok" ? "Sin sesión necesaria" : "";
+  $("#hint").textContent = p === "x" ? "X requiere sesión iniciada en x.com" : p === "tiktok" ? "Sin sesión necesaria" : p === "facebook" ? "Facebook: ID de perfil disponible cuando la página lo expone" : "";
   persist("lastPlatform", p);
 }
 function updatePlaceholder() {
@@ -180,16 +180,20 @@ async function doSingle() {
   const d = detect(raw);
   const p = d.platform || platform;
   const mode = d.mode || singleMode();
-  if (p === "tiktok" && mode === "id") return toast("TikTok: ID → username no está soportado");
+  if (!PLATFORMS[p].supportsId && mode === "id") return toast(`${PLATFORMS[p].label}: ID → username no soportado`);
   const btn = $("#go");
   btn.disabled = true;
   btn.textContent = p === "x" ? "Abriendo X…" : "Buscando…";
   $("#result").innerHTML = "";
+  $("#igAssisted").classList.add("hidden");
   try {
     const r = await runLookup(p, d.value, mode);
     lastRecords.set(r.record_sha256, r);
     $("#result").innerHTML = renderCard(r);
     $$("#result [data-addrep]").forEach(paintAddBtn);
+    const assisted = p === "instagram" && mode === "id" && r.error && /^\d{1,30}$/.test(String(d.value));
+    $("#igAssisted").classList.toggle("hidden", !assisted);
+    $("#miniStatus").textContent = assisted ? `ID pendiente de resolver: ${d.value}` : "";
   } finally {
     btn.disabled = false;
     btn.textContent = "Buscar";
@@ -202,11 +206,11 @@ $("#fromTab").addEventListener("click", async () => {
   const tabs = await chrome.tabs.query({ active: true, lastFocusedWindow: true });
   let url = tabs[0]?.url || "";
   if (url.startsWith("chrome-extension://")) {
-    const all = await chrome.tabs.query({ url: ["https://www.instagram.com/*", "https://www.tiktok.com/*", "https://x.com/*", "https://twitter.com/*"] });
+    const all = await chrome.tabs.query({ url: ["https://www.instagram.com/*", "https://www.facebook.com/*", "https://m.facebook.com/*", "https://www.tiktok.com/*", "https://x.com/*", "https://twitter.com/*"] });
     url = all.sort((a, b) => (b.lastAccessed || 0) - (a.lastAccessed || 0))[0]?.url || "";
   }
   const d = detect(url);
-  if (!d.platform) return toast("Abre un perfil de Instagram, TikTok o X en la pestaña activa");
+  if (!d.platform) return toast("Abre un perfil de Instagram, Facebook, TikTok o X en la pestaña activa");
   setPlatform(d.platform);
   $(`input[name="mode"][value="${d.mode || "username"}"]`).checked = true;
   $("#query").value = d.value;
@@ -240,8 +244,8 @@ $("#batchGo").addEventListener("click", async () => {
     const it = items[i];
     $("#batchStatus").textContent = `Consultando ${i + 1}/${items.length}: ${PLATFORMS[it.platform].label} · ${it.value}`;
     let r;
-    if (it.platform === "tiktok" && it.mode === "id") {
-      r = { platform: "tiktok", query: it.value, error: "ID → username no soportado en TikTok" };
+    if (!PLATFORMS[it.platform].supportsId && it.mode === "id") {
+      r = { platform: it.platform, query: it.value, error: `ID → username no soportado en ${PLATFORMS[it.platform].label}` };
     } else {
       r = await runLookup(it.platform, it.value, it.mode);
     }
@@ -430,9 +434,69 @@ $("#rTxt").addEventListener("click", async () => {
   toast(`TXT exportado · SHA-256 ${hash.slice(0, 12)}…`);
 });
 
+// ---------- contraste asistido para IDs desconocidos (sin scraping del tercero) ----------
+const ASSISTED_DRAFT = "igAssistedDraft";
+async function saveAssistedDraft() {
+  const id = $("#query").value.trim();
+  if (!/^\d{1,30}$/.test(id) || platform !== "instagram" || singleMode() !== "id") return;
+  await chrome.storage.session.set({ [ASSISTED_DRAFT]: { id, username: $("#miniUsername").value.trim() } });
+}
+$("#miniUsername").addEventListener("input", () => { saveAssistedDraft().catch(() => {}); });
+$("#miniOpen").addEventListener("click", async () => {
+  const id = $("#query").value.trim();
+  if (!/^\d{1,30}$/.test(id)) return toast("Introduce un ID de Instagram válido");
+  await saveAssistedDraft();
+  try {
+    // El popup se cierra cuando pierde el foco: abrir primero una pestaña persistente.
+    if (!new URLSearchParams(location.search).has("full")) {
+      await chrome.tabs.create({ url: chrome.runtime.getURL("ui/popup.html?full=1&assisted=1") });
+    }
+    await chrome.tabs.create({ url: "https://miniwebtool.com/instagram-user-id-lookup/" });
+    if (!new URLSearchParams(location.search).has("full")) window.close();
+    else $("#miniStatus").textContent = "Vuelve aquí tras consultar MiniWebtool; el ID se conservará.";
+  } catch (e) {
+    $("#miniStatus").textContent = "No se pudo abrir MiniWebtool: " + (e.message || String(e));
+  }
+});
+$("#miniCopyId").addEventListener("click", () => copy($("#query").value.trim()));
+$("#miniVerify").addEventListener("click", async () => {
+  const id = $("#query").value.trim();
+  const candidate = $("#miniUsername").value.trim().replace(/^@/, "");
+  const status = $("#miniStatus");
+  if (!/^\d{1,30}$/.test(id)) { status.textContent = "Introduce primero un ID numérico."; return; }
+  if (!/^[a-z0-9._]{1,30}$/i.test(candidate)) { status.textContent = "Introduce un username válido, sin URL."; return; }
+  await saveAssistedDraft();
+  const b = $("#miniVerify"); b.disabled = true;
+  status.textContent = "Contrastando el username con los datos actuales de Instagram…";
+  try {
+    const checked = await runLookup("instagram", candidate, "username");
+    if (checked.error) {
+      status.textContent = "No se pudo comprobar la correspondencia: Instagram bloqueó la consulta. No se incorpora ninguna asociación ID/username como confirmada.";
+    } else if (String(checked.id) !== id) {
+      status.textContent = `ID NO coincidente: Instagram devolvió ${checked.id}. No se incorpora la asociación.`;
+    } else {
+      // Generamos un registro de consulta inversa sin inventar el origen de la evidencia.
+      const verified = { ...checked, query: id, mode: "id", method: `${checked.method} · candidato MiniWebtool contrastado con perfil público`, extra: { ...(checked.extra || {}), reverse_resolution: "Username propuesto manualmente desde MiniWebtool; ID confirmado mediante Instagram" } };
+      const { record_sha256, profile_pic_b64, ...hashed } = verified;
+      // Hash normalizado calculado por el service worker para el registro verificado.
+      const record = await chrome.runtime.sendMessage({ type: "hash-record", rec: verified });
+      if (!record?.record_sha256) throw new Error("No se pudo calcular el hash del registro");
+      await addHistory(record);
+      lastRecords.set(record.record_sha256, record);
+      $("#result").innerHTML = renderCard(record);
+      $$("#result [data-addrep]").forEach(paintAddBtn);
+      status.textContent = `Asociación verificada: @${candidate} corresponde al ID ${id}. Método documentado en el registro.`;
+      $("#igAssisted").classList.add("hidden");
+      await chrome.storage.session.remove(ASSISTED_DRAFT);
+    }
+  } catch (e) { status.textContent = `No se pudo completar el contraste: ${e.message || String(e)}`; }
+  finally { b.disabled = false; }
+});
+
 // ---------- arranque ----------
-$("#openTab").addEventListener("click", () => {
-  chrome.tabs.create({ url: chrome.runtime.getURL("ui/popup.html?full=1") });
+$("#openTab").addEventListener("click", async () => {
+  await saveAssistedDraft();
+  await chrome.tabs.create({ url: chrome.runtime.getURL("ui/popup.html?full=1") });
   window.close();
 });
 if (new URLSearchParams(location.search).has("full")) {
@@ -458,6 +522,17 @@ if (new URLSearchParams(location.search).has("full")) {
   $("#repCount").textContent = sel.size || "";
 
   renderHistCount((await getHistory()).length);
+  // Restaurar el contexto de la consulta cuando se cambia de pestaña.
+  const { igAssistedDraft } = await chrome.storage.session.get(ASSISTED_DRAFT);
+  if (igAssistedDraft?.id && /^\d{1,30}$/.test(igAssistedDraft.id)) {
+    setPlatform("instagram");
+    $('input[name="mode"][value="id"]').checked = true;
+    updatePlaceholder();
+    $("#query").value = igAssistedDraft.id;
+    $("#miniUsername").value = igAssistedDraft.username || "";
+    $("#igAssisted").classList.remove("hidden");
+    $("#miniStatus").textContent = `ID conservado: ${igAssistedDraft.id}. Introduce el username para contrastarlo.`;
+  }
   $("#query").focus();
 
   const s = await chrome.runtime.sendMessage({ type: "sessions" });

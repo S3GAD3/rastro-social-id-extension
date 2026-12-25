@@ -2,8 +2,8 @@
   "manifest_version": 3,
   "name": "Rastro ID",
   "short_name": "Rastro ID",
-  "version": "1.1.1",
-  "description": "Obtiene el ID numérico de perfiles de Instagram, TikTok y X a partir del username o URL del perfil (y viceversa en Instagram y X), con historial e informe exportable.",
+  "version": "1.2.7",
+  "description": "Extracción de IDs de Instagram, Facebook, TikTok y X, historial, informes y consulta inversa asistida en pestaña persistente.",
   "minimum_chrome_version": "111",
   "permissions": [
     "storage",
@@ -24,7 +24,10 @@
     "https://*.tiktokcdn-eu.com/*",
     "https://x.com/*",
     "https://twitter.com/*",
-    "https://pbs.twimg.com/*"
+    "https://pbs.twimg.com/*",
+    "https://www.facebook.com/*",
+    "https://m.facebook.com/*",
+    "https://web.facebook.com/*"
   ],
   "background": {
     "service_worker": "background.js",

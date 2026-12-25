@@ -22,7 +22,7 @@
 
   <div class="ref">
     <label for="caseRef">Referencia</label>
-    <input id="caseRef" type="text" placeholder="Nº diligencias / expediente (opcional)" autocomplete="off">
+    <input id="caseRef" type="text" placeholder="Referencia del caso (opcional)" autocomplete="off">
   </div>
 
   <nav class="tabs" role="tablist">
@@ -36,6 +36,7 @@
   <section id="tab-single" class="panel active">
     <div class="seg" id="platformSeg">
       <button data-p="instagram" class="active">Instagram</button>
+      <button data-p="facebook">Facebook</button>
       <button data-p="tiktok">TikTok</button>
       <button data-p="x">X</button>
     </div>
@@ -47,11 +48,25 @@
       <input id="query" type="text" placeholder="@usuario o URL de perfil" autocomplete="off" spellcheck="false">
       <button id="go" class="primary">Buscar</button>
     </div>
+    <p class="small muted" id="igReverseHelp">Instagram ID → username: si el endpoint falla, RASTRO ID puede revalidar usernames de perfiles que ya figuren en tu historial local. Sin historial no puede garantizar esta conversión.</p>
     <div class="row between">
       <button id="fromTab" class="link">Usar el perfil de la pestaña actual</button>
       <span id="hint" class="small muted"></span>
     </div>
     <div id="result"></div>
+    <div id="igAssisted" class="assisted hidden">
+      <div class="step">Comprobación inversa asistida · Instagram</div>
+      <p class="small muted">Usa «Consultar en MiniWebtool» para abrir RASTRO en una pestaña permanente y MiniWebtool en otra. Al volver a RASTRO, el ID seguirá escrito. Pega el username y pulsa Contrastar. El resultado externo no se considera verificado hasta comparar el ID con Instagram.</p>
+      <div class="row between">
+        <button id="miniOpen" class="ghost">Consultar en MiniWebtool ↗</button>
+        <button id="miniCopyId" class="ghost">Copiar ID</button>
+      </div>
+      <div class="row">
+        <input id="miniUsername" type="text" placeholder="Username obtenido externamente" autocomplete="off" spellcheck="false" aria-label="Username candidato de MiniWebtool">
+        <button id="miniVerify" class="primary">Contrastar</button>
+      </div>
+      <p class="small muted" id="miniStatus" role="status"></p><p class="small muted">MiniWebtool es externo y puede tener límites de uso. Evita transmitir identificadores de investigaciones sensibles sin evaluar previamente su pertinencia.</p>
+    </div>
   </section>
 
   <!-- Lotes -->
@@ -60,6 +75,7 @@
       <label class="small">Red por defecto
         <select id="bPlatform">
           <option value="instagram">Instagram</option>
+          <option value="facebook">Facebook</option>
           <option value="tiktok">TikTok</option>
           <option value="x">X</option>
         </select>
@@ -69,7 +85,7 @@
         <label><input type="radio" name="bmode" value="id"> IDs</label>
       </div>
     </div>
-    <textarea id="batchInput" rows="6" placeholder="Uno por línea. Las URL se detectan solas.&#10;Prefijos: ig:usuario  tt:usuario  x:usuario&#10;https://www.tiktok.com/@usuario&#10;https://x.com/usuario" spellcheck="false"></textarea>
+    <textarea id="batchInput" rows="6" placeholder="Uno por línea. Las URL se detectan solas.&#10;Prefijos: ig:usuario  fb:usuario  tt:usuario  x:usuario&#10;https://www.tiktok.com/@usuario&#10;https://x.com/usuario" spellcheck="false"></textarea>
     <div class="row between">
       <label class="small">Pausa entre consultas
         <input id="delay" type="number" min="1" max="120" value="3"> s
@@ -96,6 +112,7 @@
       <select id="histNet">
         <option value="">Todas</option>
         <option value="instagram">IG</option>
+        <option value="facebook">FB</option>
         <option value="tiktok">TT</option>
         <option value="x">X</option>
       </select>
@@ -118,6 +135,7 @@
       <select id="rNet">
         <option value="">Todas</option>
         <option value="instagram">IG</option>
+        <option value="facebook">FB</option>
         <option value="tiktok">TT</option>
         <option value="x">X</option>
       </select>
@@ -135,8 +153,8 @@
     <div class="step"><span class="num">2</span> Datos del informe</div>
     <div class="form">
       <div class="two">
-        <label>Unidad <input id="rUnit" type="text" placeholder="Unidad / grupo" autocomplete="off"></label>
-        <label>Investigador / TIP <input id="rInv" type="text" placeholder="Nombre o TIP" autocomplete="off"></label>
+        <label>Organización o equipo <input id="rUnit" type="text" placeholder="Organización o equipo" autocomplete="off"></label>
+        <label>Investigador / ID <input id="rInv" type="text" placeholder="Nombre o ID" autocomplete="off"></label>
       </div>
       <label>Observaciones <textarea id="rNotes" rows="2" placeholder="Texto libre que aparecerá en el informe (opcional)"></textarea></label>
       <div class="checks">

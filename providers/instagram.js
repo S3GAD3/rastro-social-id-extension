@@ -118,88 +118,159 @@ function httpError(status) {
   return `Error HTTP ${status}`;
 }
 
-// Método 1: endpoint JSON web_profile_info
+// Método 1: endpoint web_profile_info. Un 404 de esta API no implica que el
+// perfil no exista: Meta también puede devolverlo al bloquear una ruta interna.
 async function byUsernameApi(username) {
   const headers = await igHeaders();
-  let lastStatus = null;
+  const attempts = [];
   for (const host of ["https://www.instagram.com", "https://i.instagram.com"]) {
-    const r = await fetch(`${host}/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`, {
-      headers,
-      credentials: "include",
-    });
-    lastStatus = r.status;
-    if (r.status === 404) return { error: httpError(404) };
-    const ct = r.headers.get("content-type") || "";
-    if (r.ok && ct.includes("json")) {
-      const j = await r.json();
-      const u = j?.data?.user;
-      if (u) return mapUser(u, "web_profile_info");
-      if (j?.data && j.data.user === null) return { error: "Cuenta no encontrada" };
+    try {
+      const r = await fetch(`${host}/api/v1/users/web_profile_info/?username=${encodeURIComponent(username)}`, {
+        headers,
+        credentials: "include",
+        redirect: "follow",
+      });
+      attempts.push(r.status);
+      const ct = r.headers.get("content-type") || "";
+      if (r.ok && ct.includes("json")) {
+        const j = await r.json();
+        const u = j?.data?.user;
+        if (u?.id || u?.pk || u?.pk_id) return mapUser(u, "web_profile_info");
+        // La API puede contestar null aunque el perfil se muestre en la web.
+      }
+      // 429: no insistir sobre el segundo host para evitar más solicitudes.
+      if (r.status === 429) break;
+    } catch {
+      attempts.push("red");
     }
   }
-  return { error: httpError(lastStatus), _status: lastStatus };
+  return { error: "La API de Instagram no devolvió un perfil verificable", _statuses: attempts };
 }
 
-// Método 2 (respaldo): ID incrustado en el HTML del perfil
+// Extraer únicamente un ID inequívocamente asociado al perfil consultado.
+// Evita patrones genéricos como user_id, que podrían pertenecer al visor logueado.
+export function parseProfileId(html, username) {
+  const clean = String(username || "").toLowerCase();
+  const patterns = [
+    /["']profilePage_(\d+)["']/,
+    /["']profile_id["']\s*:\s*["'](\d+)["']/,
+    /["']profile_id["']\s*:\s*(\d+)/,
+  ];
+  const ids = [];
+  for (const regex of patterns) {
+    for (const m of html.matchAll(new RegExp(regex.source, "gi"))) ids.push(m[1]);
+  }
+  // Bloques JSON donde el username figura inmediatamente junto al ID.
+  const escaped = clean.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  for (const regex of [
+    new RegExp(`"id"\\s*:\\s*"(\\d+)"\\s*,\\s*"username"\\s*:\\s*"${escaped}"`, "i"),
+    new RegExp(`"username"\\s*:\\s*"${escaped}"\\s*,\\s*"id"\\s*:\\s*"(\\d+)"`, "i"),
+  ]) {
+    for (const m of html.matchAll(new RegExp(regex.source, "gi"))) ids.push(m[1]);
+  }
+  const distinct = [...new Set(ids)];
+  return distinct.length === 1 ? distinct[0] : null;
+}
+
+// Método 2 (respaldo): ID que aparezca en el HTML del perfil.
 async function byUsernameHtml(username) {
   const r = await fetch(`https://www.instagram.com/${encodeURIComponent(username)}/`, {
     credentials: "include",
     headers: { Accept: "text/html" },
   });
-  if (!r.ok) return null;
+  const finalPath = new URL(r.url).pathname;
+  if (!r.ok || finalPath === "/accounts/login/" || finalPath === "/") return null;
   const html = await r.text();
-  const esc = username.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const patterns = [
-    /"profilePage_(\d+)"/,
-    /"profile_id":"(\d+)"/,
-    new RegExp(`"id":"(\\d+)","username":"${esc}"`, "i"),
-    /"user_id":"(\d+)"/,
-  ];
-  for (const p of patterns) {
-    const m = html.match(p);
-    if (m) {
-      // Además del ID, recoger los datos públicos de los metadatos (nombre, contadores, foto)
-      const meta = parseProfileMeta(html);
-      const approx = meta._approx;
-      delete meta._approx;
-      return {
-        username, ...meta, id: m[1], method: "html",
-        extra: approx ? { counts_note: "Contadores aproximados (metadatos del perfil)" } : {},
-      };
-    }
-  }
-  return null;
+  const id = parseProfileId(html, username);
+  if (!id) return null;
+  const meta = parseProfileMeta(html);
+  // No atribuir accidentalmente metadatos genéricos al perfil investigado.
+  if (meta.username && meta.username.toLowerCase() !== username.toLowerCase()) return null;
+  const approx = meta._approx;
+  delete meta._approx;
+  return {
+    username, ...meta, id, method: "html",
+    extra: approx ? { counts_note: "Contadores aproximados (metadatos del perfil)" } : {},
+  };
 }
 
-// ID -> username (requiere sesión iniciada)
+// ID → username. La ruta interna users/{id}/info/ puede devolver 404/403/429
+// incluso para cuentas válidas. No se interpreta un 404 como inexistencia.
+// Las dos rutas son del propio Instagram; no enviamos datos a terceros.
 async function byId(id) {
   const headers = await igHeaders();
-  const r = await fetch(`https://i.instagram.com/api/v1/users/${encodeURIComponent(id)}/info/`, {
-    headers,
-    credentials: "include",
-  });
-  const ct = r.headers.get("content-type") || "";
-  if (r.ok && ct.includes("json")) {
-    const j = await r.json();
-    if (j?.user) return mapUser(j.user, "users_info");
+  const statuses = [];
+  let issue = null;
+  for (const host of ["https://i.instagram.com", "https://www.instagram.com"]) {
+    let response;
+    try {
+      response = await fetch(`${host}/api/v1/users/${encodeURIComponent(id)}/info/`, {
+        headers,
+        credentials: "include",
+        redirect: "follow",
+      });
+    } catch {
+      statuses.push(`${new URL(host).hostname}:red`);
+      continue;
+    }
+    const status = response.status;
+    statuses.push(`${new URL(host).hostname}:${status}`);
+    const ct = response.headers.get("content-type") || "";
+    if (response.ok && /\bjson\b/i.test(ct)) {
+      try {
+        const payload = await response.json();
+        const user = payload?.user || payload?.data?.user;
+        if (user?.username && /^[a-z0-9._]{1,30}$/i.test(user.username)) {
+          const mapped = mapUser(user, "users_info");
+          if (mapped.id && String(mapped.id) !== id) {
+            issue = "La respuesta contiene un ID distinto al solicitado";
+          } else {
+            // Si la respuesta no incluye ID, conservamos el solicitado, sin inventarlo.
+            // Solo se acepta si la API devolvió un objeto user con un username válido.
+            return { ...mapped, id, method: `users_info (${new URL(host).hostname})` };
+          }
+        } else {
+          issue = "La respuesta JSON no incluye un username verificable";
+        }
+      } catch {
+        issue = "Instagram devolvió JSON inválido";
+      }
+    } else if (response.ok) {
+      issue = "Instagram devolvió HTML o redirigió en lugar de datos JSON";
+    }
+    // El 429 señala limitación de peticiones. No insistir para evitar agravarla.
+    if (status === 429) break;
   }
-  return { error: httpError(r.status) };
+  const trail = statuses.join(" · ");
+  return {
+    error: `No se pudo resolver el username a partir de este ID. ${issue || "Instagram no facilitó datos de usuario"}. ` +
+      `Comprobación: ${trail || "sin respuesta de red"}. ` +
+      `Un 404/403/429 de una API interna no demuestra que el perfil no exista. ` +
+      `Comprueba la sesión en Instagram y vuelve a intentarlo más tarde si hay limitación de acceso.`,
+  };
 }
 
 export async function lookup(query, mode) {
   let result;
   try {
     if (mode === "id") {
-      const id = String(query).trim().replace(/\D/g, "");
-      if (!id) throw new Error("ID no válido");
+      const id = String(query).trim();
+      if (!/^\d{1,30}$/.test(id)) throw new Error("ID no válido: introduce exclusivamente los dígitos del ID de Instagram");
       result = await byId(id);
     } else {
       const u = normalizeUsername(query);
       if (!/^[a-z0-9._]{1,30}$/.test(u)) throw new Error("Username no válido");
       result = await byUsernameApi(u);
-      if (result.error && result._status !== 404 && !/no encontrada/.test(result.error)) {
-        const alt = await byUsernameHtml(u);
+      // Siempre probar HTML si falla la API, incluso con 404 (cambio de Meta).
+      if (result.error) {
+        let alt = null;
+        try { alt = await byUsernameHtml(u); } catch { /* usar el diagnóstico de API */ }
         if (alt) result = alt;
+        else {
+          const codes = (result._statuses || []).filter((v) => typeof v === "number");
+          const detail = codes.length ? ` (API HTTP ${codes.join("/")})` : "";
+          result = { error: `No se pudo verificar el ID del perfil${detail}. Instagram puede haber restringido o cambiado sus endpoints. Comprueba que el perfil abre en el navegador e inicia sesión si procede.` };
+        }
       }
       // Si el ID salió del HTML, completar la ficha con users/{id}/info (funciona con sesión)
       if (result.method === "html" && result.id) {
@@ -213,5 +284,6 @@ export async function lookup(query, mode) {
     result = { error: e.message || String(e) };
   }
   delete result._status;
+  delete result._statuses;
   return result;
 }

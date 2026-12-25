@@ -3,12 +3,14 @@
 // con formato común, fecha derivada del ID, foto embebida y hash SHA-256.
 
 import * as instagram from "./providers/instagram.js";
+import { instagramHistoryCandidates } from "./lib/instagram-history.js";
+import * as facebook from "./providers/facebook.js";
 import * as tiktok from "./providers/tiktok.js";
 import * as x from "./providers/x.js";
 import { PLATFORMS, canonical, sha256Hex, bytesToB64 } from "./lib/common.js";
 import { tiktokDateFromId, xDateFromId } from "./lib/snowflake.js";
 
-const PROVIDERS = { instagram, tiktok, x };
+const PROVIDERS = { instagram, tiktok, x, facebook };
 const VERSION = chrome.runtime.getManifest().version;
 const MAX_PIC = 700 * 1024;
 
@@ -87,6 +89,36 @@ async function lookup(platform, query, mode, meta = {}) {
   } catch (e) {
     res = { error: e.message || String(e) };
   }
+  // Respaldo seguro para ID → username: usar el historial LOCAL como índice de
+  // candidatos y revalidarlos por la ruta pública username → ID, que sigue siendo
+  // funcional incluso cuando users/{id}/info responde 403/404.
+  // Nunca se devuelve un username histórico sin comprobar que aún apunta al ID.
+  if (platform === "instagram" && mode === "id" && res.error && /^\d{1,30}$/.test(String(query).trim())) {
+    try {
+      const { history = [] } = await chrome.storage.local.get("history");
+      const candidates = instagramHistoryCandidates(history, query);
+      for (const candidate of candidates) {
+        const verified = await instagram.lookup(candidate, "username");
+        if (!verified.error && String(verified.id) === String(query).trim() &&
+            String(verified.username || "").toLowerCase() === candidate) {
+          res = {
+            ...verified,
+            id: String(query).trim(),
+            method: `${verified.method} · consulta inversa verificada a partir del historial local`,
+            extra: { ...(verified.extra || {}), reverse_resolution: "Candidato del historial local, verificado con consulta actual al perfil" },
+          };
+          break;
+        }
+      }
+      if (res.error && candidates.length) {
+        res.error += " Se encontraron usernames históricos para este ID, pero no fue posible confirmar que sigan asociados a él. No se devuelve un nombre sin verificación.";
+      } else if (res.error) {
+        res.error += " No hay un username previo para este ID en el historial local. Sin una fuente adicional, Instagram no permite una conversión inversa verificable desde esta extensión.";
+      }
+    } catch (e) {
+      console.warn("No pudo verificarse el historial local de Instagram:", e);
+    }
+  }
   if (/^(Failed to fetch|NetworkError|Load failed)/i.test(res.error || ""))
     res.error = "Error de red: sin conexión o petición bloqueada";
   const picAlts = res._pic_alts || [];
@@ -104,7 +136,7 @@ async function lookup(platform, query, mode, meta = {}) {
     tool: `Rastro ID v${VERSION}`,
   };
   if (!rec.error) {
-    rec.profile_url = rec.username ? PLATFORMS[platform].profileUrl(rec.username) : null;
+    rec.profile_url = rec.username ? PLATFORMS[platform].profileUrl(rec.username) : (platform === "facebook" && rec.id ? `https://www.facebook.com/profile.php?id=${encodeURIComponent(rec.id)}` : null);
     rec.id_derived_created_at = derivedDate(platform, rec.id);
     if (!rec.created_at && rec.id_derived_created_at) {
       rec.created_at = rec.id_derived_created_at;
@@ -125,6 +157,15 @@ async function sessions() {
 chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
   if (msg?.type === "lookup") {
     lookup(msg.platform, msg.query, msg.mode || "username", msg.meta).then(sendResponse);
+    return true;
+  }
+  if (msg?.type === "hash-record") {
+    const rec = msg.rec;
+    if (!rec || rec.platform !== "instagram" || rec.mode !== "id" || !/^\d{1,30}$/.test(String(rec.id)) || !/^[a-z0-9._]{1,30}$/i.test(String(rec.username))) {
+      sendResponse({ error: "Registro de verificación no válido" }); return false;
+    }
+    recordHash(rec).then((record_sha256) => sendResponse({ ...rec, record_sha256 }))
+      .catch(() => sendResponse({ error: "No se pudo calcular el hash" }));
     return true;
   }
   if (msg?.type === "sessions") {

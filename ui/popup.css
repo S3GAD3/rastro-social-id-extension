@@ -9,6 +9,7 @@
   --ok: #4fbf8b;
   --err: #e2665a;
   --ig: #e1306c;
+  --fb: #4595ff;
   --tt: #25f4ee;
   --x: #e7e9ea;
   --mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
@@ -85,6 +86,7 @@ input[type=number] { width: 54px; padding: 4px 6px; }
 }
 .seg button + button { border-left: 1px solid var(--line); }
 .seg button.active[data-p=instagram] { color: #fff; background: color-mix(in srgb, var(--ig) 30%, transparent); }
+.seg button.active[data-p=facebook] { color: #fff; background: color-mix(in srgb, var(--fb) 30%, transparent); }
 .seg button.active[data-p=tiktok] { color: #fff; background: color-mix(in srgb, var(--tt) 22%, transparent); }
 .seg button.active[data-p=x] { color: #fff; background: color-mix(in srgb, var(--x) 18%, transparent); }
 
@@ -103,6 +105,7 @@ button:disabled { opacity: .45; cursor: default; }
 
 .net { font-size: 10px; font-weight: 700; padding: 1px 5px; border-radius: 4px; border: 1px solid; }
 .net.instagram { color: var(--ig); border-color: color-mix(in srgb, var(--ig) 50%, transparent); }
+.net.facebook { color: var(--fb); border-color: color-mix(in srgb, var(--fb) 50%, transparent); }
 .net.tiktok { color: var(--tt); border-color: color-mix(in srgb, var(--tt) 50%, transparent); }
 .net.x { color: var(--x); border-color: color-mix(in srgb, var(--x) 40%, transparent); }
 
@@ -195,3 +198,21 @@ footer { padding: 8px 14px 12px; border-top: 1px solid var(--line); }
   font-size: 12px; opacity: 0; pointer-events: none; transition: opacity .2s; max-width: 90%;
 }
 .toast.show { opacity: 1; }
+
+/* La explicación del respaldo solo se muestra para búsqueda inversa en IG. */
+#igReverseHelp { display: none; margin: 4px 0 8px; }
+body:has(#platformSeg button[data-p="instagram"].active):has(input[name="mode"][value="id"]:checked) #igReverseHelp { display: block; }
+
+/* Proveedor inverso opcional, sin alterar el resto de la interfaz. */
+.reverse-provider { margin-top: 12px; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: var(--panel); }
+.reverse-provider summary { color: var(--accent); font-weight: 650; cursor: pointer; }
+.reverse-provider p { margin: 8px 0; }
+.reverse-provider .row { flex-wrap: wrap; }
+.reverse-provider .row input { flex: 1 1 170px; min-width: 0; }
+.reverse-provider a { display: inline-block; margin-top: 4px; }
+
+/* Ayuda de consulta inversa: no interfiere con los proveedores existentes. */
+.assisted { border: 1px solid var(--line); border-radius: 8px; padding: 12px; margin: 12px 0; background: var(--panel); }
+.assisted .step { margin-top: 0; color: var(--accent); }
+.assisted .row input { min-width: 0; }
+#sandbaseStatus { padding: 6px 0; font-weight: 600; }

@@ -5,7 +5,7 @@
 
   **Extensión OSINT para identificar y documentar IDs de perfiles en redes sociales**
 
-  Chrome / Edge · Manifest V3 · Versión 1.2.6 (prueba) · Creado por **S3GAD3**
+  Chrome / Edge · Manifest V3 · Versión 1.2.7 (prueba) · Creado por **S3GAD3**
 </div>
 
 ## Descripción
@@ -32,7 +32,7 @@ La versión **1.2.6** incorpora mejoras en Instagram frente a errores HTTP de su
 - **Consulta individual:** introducción de username, URL o ID según la plataforma y el modo seleccionado.
 - **Consulta por lotes:** entradas múltiples, detección de redes mediante URL o prefijos y pausas entre consultas.
 - **Historial local:** registros de consultas y resultados, filtros y exportación a **JSON** y **CSV**.
-- **Informes:** selección de perfiles, referencia del caso, organización o equipo, identificador del investigador y observaciones (campos «Nº diligencias / expediente», «Unidad / grupo» y «Investigador / TIP» en la interfaz); informes **HTML** imprimibles o convertibles a PDF y **TXT**.
+- **Informes:** selección de perfiles, referencia del caso, organización o equipo, identificador del investigador y observaciones (campos «Referencia del caso», «Organización o equipo» y «Investigador / ID» en la interfaz); informes **HTML** imprimibles o convertibles a PDF y **TXT**.
 - **Trazabilidad:** método de obtención, fecha/hora y hashes **SHA-256** para los registros o descargas según corresponda.
 - **Identidad visual del Kit RASTRO:** logotipo RASTRO ID en amarillo y diseño en tonos azules.
 
@@ -117,7 +117,7 @@ La extensión utiliza **Manifest V3**. El historial y el estado temporal de la c
 
 ## Estado del proyecto
 
-**v1.2.6 — Versión de prueba.** La estructura y los flujos locales se han revisado, pero la disponibilidad de los endpoints debe comprobarse en el navegador del investigador. No se presentan las consultas externas como verificadas automáticamente.
+**v1.2.7 — Versión de prueba.** La estructura y los flujos locales se han revisado, pero la disponibilidad de los endpoints debe comprobarse en el navegador del investigador. No se presentan las consultas externas como verificadas automáticamente.
 
 ## Autoría y licencia
 
