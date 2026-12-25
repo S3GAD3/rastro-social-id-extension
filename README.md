@@ -32,9 +32,9 @@ La versión **1.2.6** incorpora mejoras en Instagram frente a errores HTTP de su
 - **Consulta individual:** introducción de username, URL o ID según la plataforma y el modo seleccionado.
 - **Consulta por lotes:** entradas múltiples, detección de redes mediante URL o prefijos y pausas entre consultas.
 - **Historial local:** registros de consultas y resultados, filtros y exportación a **JSON** y **CSV**.
-- **Informes:** selección de perfiles, referencia de diligencias, unidad, investigador/TIP y observaciones; informes **HTML** imprimibles o convertibles a PDF y **TXT**.
+- **Informes:** selección de perfiles, referencia del caso, organización o equipo, identificador del investigador y observaciones (campos «Nº diligencias / expediente», «Unidad / grupo» y «Investigador / TIP» en la interfaz); informes **HTML** imprimibles o convertibles a PDF y **TXT**.
 - **Trazabilidad:** método de obtención, fecha/hora y hashes **SHA-256** para los registros o descargas según corresponda.
-- **Identidad visual del Kit RASTRO:** logotipo RASTRO ID en amarillo y diseño institucional en tonos azules.
+- **Identidad visual del Kit RASTRO:** logotipo RASTRO ID en amarillo y diseño en tonos azules.
 
 ## Novedades de la versión 1.2.6
 
@@ -67,6 +67,20 @@ La consulta a MiniWebtool es **manual**, no hay extracción automática ni integ
 6. Fija el icono **RASTRO ID** en la barra del navegador para acceder cómodamente.
 
 > Para actualizar una instalación anterior, carga la carpeta nueva y evita mantener dos versiones activas de RASTRO ID, para no confundir los resultados.
+
+**Actualizar.** Exporta antes el trabajo pendiente. Descarga el ZIP nuevo desde [Releases](https://github.com/S3GAD3/rastro-social-id-extension/releases), sustituye el contenido de la misma carpeta por los archivos nuevos y pulsa **Recargar** (↻) en la tarjeta de la extensión, en `chrome://extensions` o `edge://extensions`. Si cargas la versión nueva desde otra carpeta, el navegador la trata como una extensión distinta y no verá los datos guardados por la anterior.
+
+**Desinstalar.** En `chrome://extensions` o `edge://extensions`, pulsa **Quitar** en la tarjeta de la extensión. Al quitarla se borran también los datos que guarda en el navegador, así que exporta antes lo que necesites conservar.
+
+### Permisos
+
+| Permiso | Para qué se usa |
+|---|---|
+| `cookies` | Comprobar si hay sesión iniciada en Instagram, TikTok, X o Facebook, para hacer las consultas con la sesión del propio navegador. Las cookies no se exportan ni se envían a otros servicios. |
+| `scripting`, `tabs` | Leer el perfil abierto en la pestaña y abrir el historial y los informes. |
+| `declarativeNetRequestWithHostAccess` | Añadir la cabecera `Referer` de cada plataforma al cargar las fotos de perfil desde sus CDN. |
+| `storage`, `unlimitedStorage` | Guardar el historial y los informes en el navegador. |
+| Acceso a Instagram, TikTok, X, Facebook y sus CDN | Consultar los perfiles y cargar sus fotos. |
 
 ## Uso operativo recomendado
 
